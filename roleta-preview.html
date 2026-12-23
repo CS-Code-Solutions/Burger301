@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pré-visualização Roleta — Burger 301</title>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #121212;
+      --card: #1b1b1b;
+      --accent: #f28c28;
+      --text: #ffffff;
+      --muted: #b3b3b3;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "DM Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+      display: grid;
+      gap: 20px;
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    @media (min-width: 820px) {
+      body { grid-template-columns: 1.1fr 0.9fr; align-items: start; }
+    }
+    .painel {
+      background: var(--card);
+      border: 1px solid #2b2b2b;
+      border-radius: 16px;
+      padding: 20px;
+    }
+    h1, h2 { font-family: "Archivo Black", sans-serif; font-weight: 400; }
+    h1 { font-size: 1.35rem; margin-bottom: 6px; }
+    h1 span { color: var(--accent); }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 16px; }
+    .roleta-wrap {
+      position: relative;
+      width: min(360px, 100%);
+      aspect-ratio: 1;
+      margin: 0 auto 18px;
+      display: grid;
+      place-items: center;
+    }
+    .ponteiro {
+      position: absolute;
+      top: -10px;
+      z-index: 5;
+      width: 0; height: 0;
+      border-left: 16px solid transparent;
+      border-right: 16px solid transparent;
+      border-top: 30px solid var(--accent);
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,.6));
+    }
+    canvas { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 10px 30px rgba(0,0,0,.55); }
+    .centro-badge {
+      position: absolute;
+      z-index: 4;
+      width: 74px; height: 74px;
+      border-radius: 50%;
+      background: #121212;
+      border: 3px solid var(--accent);
+      display: grid;
+      place-items: center;
+      font-family: "Archivo Black", sans-serif;
+      font-size: 0.85rem;
+      color: #fff;
+    }
+    .btn-girar {
+      width: 100%;
+      padding: 14px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #121212;
+      font-weight: 800;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .btn-girar:disabled { opacity: .5; cursor: not-allowed; }
+    .resultado {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 10px;
+      background: #242424;
+      border-left: 4px solid var(--accent);
+      font-size: 0.95rem;
+    }
+    .regra-item {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #2b2b2b;
+      font-size: 0.9rem;
+    }
+    .regra-item input {
+      width: 68px;
+      padding: 6px;
+      border-radius: 6px;
+      border: 1px solid #3c3c3c;
+      background: #121212;
+      color: #fff;
+      text-align: center;
+    }
+    .btn-reset {
+      margin-top: 14px;
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #3c3c3c;
+      background: transparent;
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <section class="painel">
+    <h1>ROLETA <span>301</span></h1>
+    <p class="sub">Pré-visualização com desconto real de estoque por giro.</p>
+    <div class="roleta-wrap">
+      <div class="ponteiro"></div>
+      <canvas id="canvasRoleta" width="420" height="420"></canvas>
+      <div class="centro-badge">301</div>
+    </div>
+    <button id="btnGirar" class="btn-girar">GIRAR ROLETA</button>
+    <div id="resultado" class="resultado">Aguardando giro...</div>
+  </section>
+
+  <aside class="painel">
+    <h2>Regras do Moderador</h2>
+    <p class="sub">Defina quantidades disponíveis (0 = esgotado no sorteio).</p>
+    <div id="listaRegras"></div>
+    <button id="btnReset" class="btn-reset">Repor estoque inicial</button>
+  </aside>
+
+  <script>
+    const premios = [
+      { id: "fritas", nome: "Fritas grátis", cor: "#f28c28", texto: "#121212", estoque: 5, peso: 3, neutro: false },
+      { id: "cheddar", nome: "+ Cheddar", cor: "#262626", texto: "#ffffff", estoque: 4, peso: 2, neutro: false },
+      { id: "tente", nome: "Quase! Tente de novo", cor: "#3b3b3b", texto: "#f5f5f5", estoque: null, peso: 5, neutro: true },
+      { id: "onion", nome: "Onion Rings", cor: "#d96f0c", texto: "#ffffff", estoque: 3, peso: 2, neutro: false },
+      { id: "bacon", nome: "+ Bacon", cor: "#262626", texto: "#ffffff", estoque: 4, peso: 2, neutro: false },
+      { id: "desc10", nome: "R$ 10 OFF", cor: "#f28c28", texto: "#121212", estoque: 2, peso: 1, neutro: false }
+    ];
+    const estoqueInicial = premios.map(p => p.estoque);
+
+    const canvas = document.getElementById("canvasRoleta");
+    const ctx = canvas.getContext("2d");
+    const btnGirar = document.getElementById("btnGirar");
+    const btnReset = document.getElementById("btnReset");
+    const resultadoEl = document.getElementById("resultado");
+    const listaRegrasEl = document.getElementById("listaRegras");
+
+    let anguloAtual = 0;
+    let girando = false;
+
+    function desenharRoleta() {
+      const n = premios.length;
+      const arco = (Math.PI * 2) / n;
+      const r = canvas.width / 2;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      premios.forEach((p, i) => {
+        const inicio = anguloAtual + i * arco;
+        const fim = inicio + arco;
+        const esgotado = !p.neutro && p.estoque <= 0;
+
+        ctx.beginPath();
+        ctx.moveTo(r, r);
+        ctx.arc(r, r, r - 6, inicio, fim);
+        ctx.closePath();
+        ctx.fillStyle = esgotado ? "#171717" : p.cor;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#121212";
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(r, r);
+        ctx.rotate(inicio + arco / 2);
+        ctx.textAlign = "right";
+        ctx.fillStyle = esgotado ? "#666" : p.texto;
+        ctx.font = "800 16px 'DM Sans', sans-serif";
+        ctx.fillText(esgotado ? "ESGOTADO" : p.nome, r - 24, 6);
+        ctx.restore();
+      });
+    }
+
+    function renderRegras() {
+      listaRegrasEl.innerHTML = "";
+      premios.forEach((p, i) => {
+        const row = document.createElement("div");
+        row.className = "regra-item";
+        row.innerHTML = `
+          <div><strong>${p.nome}</strong><br><small style="color:#aaa">Peso: ${p.peso}</small></div>
+          <span>${p.neutro ? "∞" : `Resta: ${p.estoque}`}</span>
+          ${p.neutro ? "<span>Fixo</span>" : `<input type="number" min="0" value="${p.estoque}" data-idx="${i}">`}
+        `;
+        listaRegrasEl.appendChild(row);
+      });
+
+      listaRegrasEl.querySelectorAll("input").forEach(inp => {
+        inp.addEventListener("change", () => {
+          const idx = Number(inp.dataset.idx);
+          premios[idx].estoque = Math.max(0, Number(inp.value) || 0);
+          desenharRoleta();
+        });
+      });
+    }
+
+    function sortearIndice() {
+      const candidatos = premios
+        .map((p, idx) => ({ p, idx }))
+        .filter(({ p }) => p.neutro || p.estoque > 0);
+      if (!candidatos.length) return -1;
+
+      const totalPeso = candidatos.reduce((acc, { p }) => acc + p.peso, 0);
+      let r = Math.random() * totalPeso;
+      for (const item of candidatos) {
+        r -= item.p.peso;
+        if (r <= 0) return item.idx;
+      }
+      return candidatos[candidatos.length - 1].idx;
+    }
+
+    btnGirar.addEventListener("click", () => {
+      if (girando) return;
+      const vencedorIdx = sortearIndice();
+      if (vencedorIdx === -1) {
+        resultadoEl.textContent = "Todos os prêmios com estoque acabaram.";
+        return;
+      }
+
+      girando = true;
+      btnGirar.disabled = true;
+
+      const n = premios.length;
+      const arcoGraus = 360 / n;
+      const centroFatia = vencedorIdx * arcoGraus + arcoGraus / 2;
+      const alvoFinal = (360 - (centroFatia % 360) + 270) % 360;
+      const atualMod = ((anguloAtual * 180 / Math.PI) % 360 + 360) % 360;
+      const deltaGraus = 360 * 6 + ((alvoFinal - atualMod + 360) % 360);
+
+      const inicioAng = anguloAtual;
+      const fimAng = inicioAng + (deltaGraus * Math.PI / 180);
+      const duracao = 4200;
+      const t0 = performance.now();
+
+      function animar(agora) {
+        const t = Math.min(1, (agora - t0) / duracao);
+        const ease = 1 - Math.pow(1 - t, 3);
+        anguloAtual = inicioAng + (fimAng - inicioAng) * ease;
+        desenharRoleta();
+
+        if (t < 1) {
+          requestAnimationFrame(animar);
+        } else {
+          const premio = premios[vencedorIdx];
+          if (!premio.neutro && premio.estoque > 0) {
+            premio.estoque -= 1;
+          }
+          renderRegras();
+          desenharRoleta();
+          resultadoEl.innerHTML = `Resultado: <strong>${premio.nome}</strong>`;
+          girando = false;
+          btnGirar.disabled = false;
+        }
+      }
+      requestAnimationFrame(animar);
+    });
+
+    btnReset.addEventListener("click", () => {
+      premios.forEach((p, i) => { p.estoque = estoqueInicial[i]; });
+      renderRegras();
+      desenharRoleta();
+      resultadoEl.textContent = "Estoque reposto.";
+    });
+
+    renderRegras();
+    desenharRoleta();
+  </script>
+</body>
+</html>
