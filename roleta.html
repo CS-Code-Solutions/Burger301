@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roleta de Prêmios — Burger 301</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="roleta.css">
+    <link rel="icon" href="imagens/icone.png" type="image/png">
+</head>
+
+<body>
+
+    <!-- CABEÇALHO SUPERIOR FIXO (MESMO PADRÃO DO BURGER 301) -->
+    <header class="header-topo">
+        <div class="header-container">
+            <div class="header-esquerda">
+                <a href="index.html" class="logo-header">
+                    <span class="texto-burger">BURGER</span> <span class="texto-301">301</span>
+                </a>
+                <span class="badge-pagina">Roleta</span>
+            </div>
+
+            <div class="header-direita">
+                <button type="button" id="btn-abrir-regras" class="btn-regras" aria-label="Abrir regras do moderador">
+                    ⚙️ Regras
+                </button>
+                <a href="index.html" class="btn-voltar-cardapio">Cardápio</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="roleta-main">
+        <section class="roleta-card">
+            <div class="roleta-cabecalho">
+                <h1>Gire e <span>ganhe!</span></h1>
+                <p>Prêmios do cardápio (sem adicionais) + 2 chances de "Não foi dessa vez".</p>
+            </div>
+
+            <!-- ÁREA DA ROLETA -->
+            <div class="roleta-wrapper">
+                <div class="ponteiro" aria-hidden="true"></div>
+                <canvas id="canvas-roleta" width="520" height="520"></canvas>
+                <div class="roleta-centro" aria-hidden="true">
+                    <span>301</span>
+                </div>
+            </div>
+
+            <button type="button" id="btn-girar" class="btn-girar">
+                GIRAR ROLETA
+            </button>
+
+            <div id="resultado-box" class="resultado-box" aria-live="polite">
+                Clique em <strong>GIRAR ROLETA</strong> para sortear!
+            </div>
+        </section>
+
+        <!-- HISTÓRICO RÁPIDO DA SESSÃO -->
+        <section class="historico-card">
+            <h2>Últimos giros (prévia)</h2>
+            <ul id="lista-historico" class="lista-historico">
+                <li class="historico-vazio">Nenhum giro realizado ainda.</li>
+            </ul>
+        </section>
+    </main>
+
+    <!-- PAINEL DO MODERADOR: REGRAS E ESTOQUE -->
+    <aside id="painel-regras" class="painel-regras" aria-hidden="true">
+        <div class="painel-regras-conteudo">
+            <div class="painel-regras-topo">
+                <div>
+                    <h2>⚙️ Regras do Moderador</h2>
+                    <p>Defina a quantidade disponível e o peso de cada item (0 = esgotado no sorteio).</p>
+                </div>
+                <button type="button" id="btn-fechar-regras" class="btn-fechar-regras" aria-label="Fechar">✕</button>
+            </div>
+
+            <div id="lista-regras" class="lista-regras"></div>
+
+            <div class="painel-regras-acoes">
+                <button type="button" id="btn-repor-estoque" class="btn-secundario">Repor estoque inicial</button>
+                <button type="button" id="btn-zerar-historico" class="btn-secundario">Limpar histórico</button>
+            </div>
+        </div>
+    </aside>
+
+    <script type="module" src="roleta.js"></script>
+</body>
+
+</html>
