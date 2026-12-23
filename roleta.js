@@ -1,15 +1,14 @@
 // Lista base (espelha os itens do cardápio sem adicionais).
-// Quando conectar no Firestore, basta preencher este array com os documentos
-// da sua coleção de produtos (hambúrgueres e porções) + as 2 fatias neutras.
+// Ajuste os caminhos em `imagem` para as fotos reais da pasta `imagens/`
+// (ou substitua por strings Base64 vindas do Firestore).
 const itensCardapioSemAdicionais = [
-    { id: "poema-kids", nome: "Poema Kids", categoria: "Hambúrguer", estoque: 2, peso: 2 },
-    { id: "classico-301", nome: "Clássico 301", categoria: "Hambúrguer", estoque: 2, peso: 2 },
-    { id: "smash-301", nome: "Smash 301", categoria: "Hambúrguer", estoque: 2, peso: 2 },
-    { id: "onion-rings", nome: "Porção de Onion Rings", categoria: "Porção", estoque: 3, peso: 3 },
-    { id: "fritas", nome: "Porção de Fritas", categoria: "Porção", estoque: 3, peso: 3 }
+    { id: "poema-kids", nome: "Poema Kids", categoria: "Hambúrguer", estoque: 2, peso: 2, imagem: "imagens/poema-kids.jpg" },
+    { id: "classico-301", nome: "Clássico 301", categoria: "Hambúrguer", estoque: 2, peso: 2, imagem: "imagens/classico-301.jpg" },
+    { id: "smash-301", nome: "Smash 301", categoria: "Hambúrguer", estoque: 2, peso: 2, imagem: "imagens/smash-301.jpg" },
+    { id: "onion-rings", nome: "Porção de Onion Rings", categoria: "Porção", estoque: 3, peso: 3, imagem: "imagens/onion-rings.jpg" },
+    { id: "fritas", nome: "Porção de Fritas", categoria: "Porção", estoque: 3, peso: 3, imagem: "imagens/fritas.jpg" }
 ];
 
-// Monta as fatias intercalando as 2 de "Não foi dessa vez" para simetria visual
 function montarFatias(itens) {
     const base = itens.map((item, idx) => ({
         ...item,
@@ -17,7 +16,10 @@ function montarFatias(itens) {
         sublabel: "Sem adicionais",
         cor: idx % 2 === 0 ? "#f28c28" : "#262626",
         texto: idx % 2 === 0 ? "#121212" : "#ffffff",
-        estoqueInicial: item.estoque,
+        estoqueInicial: Number(item.estoque) || 0,
+        estoque: Number(item.estoque) || 0,
+        peso: Math.max(1, Number(item.peso) || 1),
+        ativo: item.ativo !== false,
         neutro: false
     }));
 
@@ -32,7 +34,9 @@ function montarFatias(itens) {
         estoque: null,
         estoqueInicial: null,
         peso: 4,
-        neutro: true
+        ativo: true,
+        neutro: true,
+        imagem: "imagens/figurinha-pedido.png"
     };
     const naoFoi2 = {
         ...naoFoi1,
@@ -61,7 +65,69 @@ const btnZerarHistorico = document.getElementById("btn-zerar-historico");
 
 let anguloAtual = 0;
 let girando = false;
+let ultimoBrindeId = null;
+const brindesJaGanhosNoPedido = new Set();
 const historico = [];
+const imagensCache = new Map();
+
+function carregarImagensFatias(listaFatias, onPronto) {
+    const fontes = [...new Set(listaFatias.map((f) => f.imagem).filter(Boolean))];
+    if (!fontes.length) {
+        onPronto();
+        return;
+    }
+
+    let concluidas = 0;
+    fontes.forEach((src) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+            imagensCache.set(src, img);
+            concluidas += 1;
+            if (concluidas === fontes.length) onPronto();
+        };
+        img.onerror = () => {
+            concluidas += 1;
+            if (concluidas === fontes.length) onPronto();
+        };
+        img.src = src;
+    });
+}
+
+function desenharImagemFatia(ctxRef, fatia, raioFatia, arco, esgotado) {
+    const img = fatia.imagem ? imagensCache.get(fatia.imagem) : null;
+    if (!img || !img.complete || img.naturalWidth === 0) return;
+
+    const distanciaCentro = raioFatia * 0.66;
+    const raioImg = Math.min(24, raioFatia * Math.sin(arco / 2) * 0.55);
+    if (raioImg < 10) return;
+
+    ctxRef.save();
+    ctxRef.rotate(arco / 2);
+    ctxRef.translate(distanciaCentro, 0);
+    ctxRef.rotate(-(arco / 2));
+
+    if (esgotado || fatia.neutro) {
+        ctxRef.globalAlpha = 0.42;
+    }
+
+    ctxRef.beginPath();
+    ctxRef.arc(0, 0, raioImg, 0, Math.PI * 2);
+    ctxRef.closePath();
+    ctxRef.clip();
+    ctxRef.drawImage(img, -raioImg, -raioImg, raioImg * 2, raioImg * 2);
+    ctxRef.restore();
+
+    ctxRef.save();
+    ctxRef.rotate(arco / 2);
+    ctxRef.translate(distanciaCentro, 0);
+    ctxRef.beginPath();
+    ctxRef.arc(0, 0, raioImg, 0, Math.PI * 2);
+    ctxRef.lineWidth = 2;
+    ctxRef.strokeStyle = esgotado ? "#555555" : "#121212";
+    ctxRef.stroke();
+    ctxRef.restore();
+}
 
 function desenharRoleta() {
     const n = fatias.length;
@@ -73,7 +139,7 @@ function desenharRoleta() {
     fatias.forEach((f, i) => {
         const inicio = anguloAtual + i * arco;
         const fim = inicio + arco;
-        const esgotado = !f.neutro && f.estoque <= 0;
+        const esgotado = !f.neutro && (!f.ativo || Number(f.estoque) <= 0);
 
         ctx.beginPath();
         ctx.moveTo(r, r);
@@ -87,13 +153,22 @@ function desenharRoleta() {
 
         ctx.save();
         ctx.translate(r, r);
-        ctx.rotate(inicio + arco / 2);
+        ctx.rotate(inicio);
+
+        // Imagem recortada no meio radial da fatia
+        desenharImagemFatia(ctx, f, r - 6, arco, esgotado);
+
+        // Texto próximo à borda externa
+        ctx.rotate(arco / 2);
         ctx.textAlign = "right";
         ctx.fillStyle = esgotado ? "#666666" : f.texto;
-        ctx.font = "800 18px 'DM Sans', sans-serif";
-
+        ctx.font = "800 15px 'DM Sans', sans-serif";
         const textoExibido = esgotado ? "ESGOTADO" : f.label;
-        ctx.fillText(textoExibido.length > 22 ? textoExibido.slice(0, 20) + "…" : textoExibido, r - 28, 6);
+        ctx.fillText(
+            textoExibido.length > 18 ? `${textoExibido.slice(0, 16)}…` : textoExibido,
+            r - 18,
+            5
+        );
         ctx.restore();
     });
 }
@@ -161,20 +236,46 @@ function renderizarHistorico() {
 }
 
 function sortearIndice() {
-    const disponiveis = fatias
+    // 1) Nunca permite brinde esgotado ou inativo
+    const comEstoque = fatias
         .map((f, idx) => ({ f, idx }))
-        .filter(({ f }) => f.neutro || f.estoque > 0);
+        .filter(({ f }) => f.neutro || (f.ativo !== false && Number(f.estoque) > 0));
 
-    if (!disponiveis.length) return -1;
+    if (!comEstoque.length) return -1;
 
-    const somaPesos = disponiveis.reduce((acc, { f }) => acc + f.peso, 0);
+    // 2) Evita repetir o último brinde em sequência e no mesmo pedido (quando houver alternativa)
+    let candidatos = comEstoque.filter(
+        ({ f }) => f.neutro || (f.id !== ultimoBrindeId && !brindesJaGanhosNoPedido.has(f.id))
+    );
+
+    // 3) Fallback: evita ao menos repetir o último brinde em sequência
+    if (!candidatos.length) {
+        candidatos = comEstoque.filter(({ f }) => f.neutro || f.id !== ultimoBrindeId);
+    }
+
+    // 4) Último recurso: se só restar exatamente o mesmo brinde no estoque
+    if (!candidatos.length) {
+        candidatos = comEstoque;
+    }
+
+    const somaPesos = candidatos.reduce((acc, { f }) => acc + Math.max(1, Number(f.peso) || 1), 0);
     let r = Math.random() * somaPesos;
 
-    for (const item of disponiveis) {
-        r -= item.f.peso;
+    for (const item of candidatos) {
+        r -= Math.max(1, Number(item.f.peso) || 1);
         if (r <= 0) return item.idx;
     }
-    return disponiveis[disponiveis.length - 1].idx;
+    return candidatos[candidatos.length - 1].idx;
+}
+
+function registrarResultadoFinal(premio) {
+    if (!premio.neutro) {
+        premio.estoque = Math.max(0, Number(premio.estoque) - 1);
+        ultimoBrindeId = premio.id;
+        brindesJaGanhosNoPedido.add(premio.id);
+    } else {
+        ultimoBrindeId = null;
+    }
 }
 
 btnGirar.addEventListener("click", () => {
@@ -211,11 +312,14 @@ btnGirar.addEventListener("click", () => {
             requestAnimationFrame(animar);
         } else {
             const premio = fatias[vencedorIdx];
-            if (!premio.neutro && premio.estoque > 0) {
-                premio.estoque -= 1;
-            }
+            registrarResultadoFinal(premio);
 
-            const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+            const hora = new Date().toLocaleTimeString("pt-BR", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit"
+            });
+
             historico.unshift({
                 resultado: premio.neutro ? "Não foi dessa vez" : `${premio.nome} (sem adicionais)`,
                 hora
@@ -226,7 +330,7 @@ btnGirar.addEventListener("click", () => {
             desenharRoleta();
 
             resultadoBox.innerHTML = premio.neutro
-                ? `<strong>Não foi dessa vez!</strong> Tente novamente no próximo pedido.`
+                ? "<strong>Não foi dessa vez!</strong> Tente novamente no próximo pedido."
                 : `Parabéns! Você ganhou: <strong>${premio.nome}</strong> (sem adicionais).`;
 
             girando = false;
@@ -251,6 +355,8 @@ btnReporEstoque.addEventListener("click", () => {
     fatias.forEach((f) => {
         if (!f.neutro) f.estoque = f.estoqueInicial;
     });
+    ultimoBrindeId = null;
+    brindesJaGanhosNoPedido.clear();
     renderizarRegras();
     desenharRoleta();
     resultadoBox.innerHTML = "Estoque reposto com os valores iniciais.";
@@ -263,4 +369,5 @@ btnZerarHistorico.addEventListener("click", () => {
 
 renderizarRegras();
 renderizarHistorico();
+carregarImagensFatias(fatias, desenharRoleta);
 desenharRoleta();
